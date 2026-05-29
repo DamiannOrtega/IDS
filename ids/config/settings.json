@@ -1,0 +1,92 @@
+{
+  "_comment": "Configuración general del IDS NetSentinel. Los valores aquí son defaults que pueden ser sobreescritos por variables de entorno en .env",
+  "_version": "1.0",
+
+  "ids": {
+    "name": "NetSentinel IDS",
+    "version": "1.0.0",
+    "author": "Proyecto Académico IDS",
+    "description": "Sistema Inteligente de Detección de Intrusiones con Automatización Forense"
+  },
+
+  "network": {
+    "interface": "eth0",
+    "packet_count": 0,
+    "packet_filter": "",
+    "promiscuous_mode": true,
+    "timeout_seconds": null
+  },
+
+  "whitelist": {
+    "enabled": true,
+    "check_ip": true,
+    "check_mac": true,
+    "check_networks": true,
+    "ignore_broadcast": true,
+    "ignore_multicast": true,
+    "ignore_private_ranges": false
+  },
+
+  "dns_monitor": {
+    "enabled": true,
+    "capture_queries": true,
+    "capture_responses": false,
+    "top_domains_count": 10,
+    "export_csv_interval_minutes": 60
+  },
+
+  "http_monitor": {
+    "enabled": true,
+    "capture_port_80": true,
+    "capture_headers_only": true
+  },
+
+  "threat_intel": {
+    "enabled": true,
+    "provider_abuseipdb": true,
+    "provider_virustotal": false,
+    "abuse_score_threshold": 50,
+    "skip_private_ips": true,
+    "cache_ttl_seconds": 300,
+    "max_requests_per_minute": 10
+  },
+
+  "forensic": {
+    "enabled": true,
+    "auto_run_on_critical": true,
+    "whois_enabled": true,
+    "rdap_enabled": true,
+    "rdap_base_url": "https://rdap.arin.net/registry/ip/"
+  },
+
+  "alerts": {
+    "email_enabled": true,
+    "cooldown_seconds": 300,
+    "levels": {
+      "info": false,
+      "warning": true,
+      "critical": true,
+      "forensic": true
+    }
+  },
+
+  "database": {
+    "path": "ids.db",
+    "auto_vacuum": true,
+    "journal_mode": "WAL"
+  },
+
+  "logging": {
+    "level": "INFO",
+    "log_dir": "logs",
+    "max_file_size_mb": 10,
+    "backup_count": 5,
+    "format": "%(asctime)s | %(levelname)-8s | %(name)-20s | %(message)s"
+  },
+
+  "reports": {
+    "output_dir": "reports",
+    "auto_export_on_exit": true,
+    "csv_delimiter": ","
+  }
+}

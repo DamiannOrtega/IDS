@@ -1,0 +1,29 @@
+# ============================================================
+# NetSentinel IDS — requirements.txt
+# Instalar con: pip3 install -r requirements.txt
+# Ejecutar con: sudo python3 src/main.py
+# ============================================================
+
+# --- Captura y análisis de paquetes de red ---
+scapy>=2.5.0
+
+# --- Análisis alternativo de paquetes (usa TShark como backend) ---
+pyshark>=0.6
+
+# --- Variables de entorno seguras ---
+python-dotenv>=1.0.0
+
+# --- Consultas HTTP a APIs externas (AbuseIPDB, RDAP, VirusTotal) ---
+requests>=2.31.0
+
+# --- Salida enriquecida en consola (colores, tablas, barras de progreso) ---
+rich>=13.0.0
+
+# --- Consultas WHOIS automatizadas ---
+python-whois>=0.9.4
+
+# ============================================================
+# Módulos de la librería estándar (NO requieren instalación):
+# sqlite3, smtplib, ssl, json, csv, logging, datetime,
+# os, sys, re, ipaddress, threading, time, argparse
+# ============================================================

@@ -1,0 +1,61 @@
+# ============================================================
+# NetSentinel IDS — .gitignore
+# ============================================================
+
+# --- Secretos y credenciales (NUNCA subir a Git) ---
+.env
+*.env
+
+# --- Base de datos SQLite (generada en tiempo de ejecución) ---
+ids.db
+*.db
+*.sqlite
+*.sqlite3
+
+# --- Archivos de log (generados en tiempo de ejecución) ---
+logs/
+*.log
+*.log.*
+
+# --- Reportes generados ---
+reports/*.csv
+reports/*.txt
+reports/*.pdf
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+pip-wheel-metadata/
+
+# --- Entorno virtual Python ---
+venv/
+env/
+.venv/
+.env/
+ENV/
+
+# --- IDEs y editores ---
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# --- Archivos temporales del sistema ---
+*.tmp
+*.bak
+*.orig
+
+# --- Capturas de paquetes ---
+*.pcap
+*.pcapng
+*.cap

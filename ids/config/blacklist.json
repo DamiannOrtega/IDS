@@ -1,0 +1,32 @@
+{
+  "_comment": "Lista negra de dominios e IPs conocidos como maliciosos o no deseados.",
+  "_version": "1.0",
+  "_last_updated": "2025-01-01",
+
+  "blocked_domains": [
+    "malware.example.com",
+    "phishing.example.net",
+    "ads.doubleclick.net",
+    "tracking.example.org"
+  ],
+
+  "blocked_ips": [
+    "1.2.3.4",
+    "5.6.7.8"
+  ],
+
+  "suspicious_keywords": [
+    "torrent",
+    "warez",
+    "crack",
+    "keygen",
+    "darkweb"
+  ],
+
+  "_notes": {
+    "purpose": "IPs y dominios que generan alertas inmediatas si se detecta conexión",
+    "domain_format": "Nombre de dominio completo sin http/https. Ej: malware.example.com",
+    "ip_format": "IPv4 en notación decimal punteada",
+    "tip": "Puedes importar listas de dominios maliciosos desde https://malwaredomainlist.com"
+  }
+}

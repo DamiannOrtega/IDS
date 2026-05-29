@@ -1,0 +1,32 @@
+{
+  "_comment": "Lista blanca de dispositivos autorizados en la red. Edita este archivo para agregar/quitar dispositivos.",
+  "_version": "1.0",
+  "_last_updated": "2025-01-01",
+
+  "authorized_ips": [
+    "192.168.1.1",
+    "192.168.1.100",
+    "192.168.1.101",
+    "10.0.0.1",
+    "10.0.0.50",
+    "127.0.0.1"
+  ],
+
+  "authorized_macs": [
+    "aa:bb:cc:dd:ee:ff",
+    "11:22:33:44:55:66",
+    "de:ad:be:ef:ca:fe"
+  ],
+
+  "authorized_networks": [
+    "192.168.1.0/24",
+    "10.0.0.0/24"
+  ],
+
+  "_notes": {
+    "ip_format": "IPv4 en notación decimal punteada. Ej: 192.168.1.10",
+    "mac_format": "Formato XX:XX:XX:XX:XX:XX en minúsculas. Ej: aa:bb:cc:11:22:33",
+    "network_format": "Notación CIDR. Ej: 192.168.0.0/24",
+    "tip": "Para ver dispositivos en tu red: sudo arp-scan --localnet"
+  }
+}
