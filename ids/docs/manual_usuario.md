@@ -71,10 +71,19 @@
 ### Privilegios
 El IDS **requiere privilegios root** para capturar paquetes de red:
 ```bash
-# Verificar si eres root
+#1. Clonar el repositorio (si aún no lo has hecho en la VM)
+git clone https://github.com/DamiannOrtega/IDS.git
+
+#2. Entrar al directorio del proyecto
+cd IDS/ids
+
+#3. Verificar que estás en el lugar correcto
+ls
+
+#4. Verificar si eres root
 whoami   # debe mostrar "root"
 
-# O ejecutar con sudo
+# O ejecutar con sudo si no eres root
 sudo python3 src/main.py
 ```
 
