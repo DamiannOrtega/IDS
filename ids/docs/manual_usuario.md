@@ -1,829 +1,333 @@
-# NetSentinel IDS — Manual de Usuario
+# NetSentinel IDS — Manual de Usuario e Implementación
+
 ## Sistema Inteligente de Detección de Intrusiones con Automatización Forense
 
-**Versión:** 1.0  
-**Plataforma:** Kali Linux  
-**Lenguaje:** Python 3.10+  
-**Autor:** Proyecto Académico IDS  
+Este documento sirve como manual oficial de usuario e implementación de **NetSentinel IDS**. Ha sido estructurado de acuerdo con los requerimientos académicos para permitir una instalación, configuración y operación autónoma del sistema sin necesidad de recurrir al desarrollador.
 
 ---
 
-## ÍNDICE
+## 💻 1. Especificación del Sistema Operativo Soportado
 
-1. [Introducción](#1-introducción)
-2. [Requisitos del Sistema](#2-requisitos-del-sistema)
-3. [Instalación Paso a Paso](#3-instalación-paso-a-paso)
-4. [Configuración](#4-configuración)
-5. [Ejecución del IDS](#5-ejecución-del-ids)
-6. [Gestión de la Lista Blanca](#6-gestión-de-la-lista-blanca)
-7. [Cómo Interpretar las Alertas](#7-cómo-interpretar-las-alertas)
-8. [Reportes y Logs](#8-reportes-y-logs)
-9. [Comandos Disponibles](#9-comandos-disponibles)
-10. [Troubleshooting](#10-troubleshooting)
+NetSentinel IDS es un sistema NIDS (Network-Based Intrusion Detection System) que realiza capturas y análisis de tráfico de red a nivel de sockets crudos (raw sockets).
+
+* **Sistema Operativo Principal (Nativo):** **Kali Linux 2023.x o superior** (o cualquier distribución Linux basada en Debian/Ubuntu con Python 3.10+).
+  * *Razón:* Kali Linux viene preconfigurado con herramientas de red críticas, facilidad para activar el modo promiscuo, herramientas de escaneo como `arp-scan` y utilidades de consulta como `whois`.
+* **Sistemas Windows:** Aunque es un desarrollo principalmente orientado a entornos Linux/Kali, el sistema puede ser ejecutado en entornos **Windows 10/11** requiriendo la instalación manual de **Npcap** en modo de compatibilidad WinPcap, y utilizando la PowerShell con privilegios de Administrador.
 
 ---
 
-## 1. Introducción
+## 🛠️ 2. Guía de Instalación y Requisitos
 
-**NetSentinel IDS** es un sistema de detección de intrusiones de red (NIDS) que monitorea el tráfico de red en tiempo real. Opera en modo **pasivo**: analiza el tráfico sin modificarlo ni bloquearlo.
+Esta sección explica de manera detallada los requisitos de software del sistema, librerías de captura de paquetes y la configuración del motor de alertas SMTP.
 
-### ¿Qué hace NetSentinel IDS?
+### A. Librerías de Captura de Paquetes (Libpcap / Npcap)
+Para capturar paquetes de red directamente desde la tarjeta de red (NIC), el sistema depende de drivers de captura de bajo nivel:
 
-| Función | Descripción |
-|---|---|
-| 🔍 Whitelist Capa 2/3 | Detecta dispositivos no autorizados por IP y MAC |
-| 🌐 Monitor DNS/HTTP | Registra todos los dominios visitados en la red |
-| 🚨 Threat Intelligence | Consulta AbuseIPDB para identificar IPs maliciosas |
-| 🔬 Análisis Forense | Ejecuta WHOIS + RDAP automáticamente ante amenazas |
-| 📧 Alertas por Correo | Notifica por email con 4 niveles de criticidad |
-| 📊 Reportes CSV | Genera reportes exportables de toda la actividad |
+1. **En Kali Linux / Debian / Ubuntu (Libpcap / TShark):**
+   El IDS utiliza **Scapy** y **PyShark** bajo el capó. PyShark actúa como una interfaz para **TShark** (el motor de terminal de Wireshark), el cual utiliza la librería **Libpcap** para la captura de paquetes a nivel de kernel.
+   Para instalar el entorno de captura de red en Linux, ejecute:
+   ```bash
+   sudo apt update
+   sudo apt install -y tshark net-tools arp-scan whois
+   ```
+   > **Importante:** Durante la instalación de `tshark`, se abrirá un cuadro de diálogo preguntando si los usuarios que no son superusuarios deberían poder capturar paquetes. Seleccione **No**, ya que por motivos de seguridad el IDS siempre se ejecutará con privilegios de administrador (`sudo`).
 
-### Lo que NO hace
-
-- **No bloquea** tráfico (es un IDS, no un IPS)
-- **No descifra** tráfico HTTPS (solo captura metadata)
-- **No modifica** paquetes de red
-
----
-
-## 2. Requisitos del Sistema
-
-### Sistema Operativo
-- Kali Linux 2023.x o superior (recomendado)
-- Cualquier distribución Linux con Python 3.10+
-
-### Hardware Mínimo
-| Componente | Mínimo | Recomendado |
-|---|---|---|
-| CPU | 1 core | 2+ cores |
-| RAM | 512 MB | 2 GB |
-| Disco | 500 MB libres | 2 GB libres |
-| Red | 1 interfaz de red | 1+ interfaces |
-
-### Software Requerido
-| Software | Versión | Verificar con |
-|---|---|---|
-| Python | 3.10+ | `python3 --version` |
-| pip3 | Cualquiera | `pip3 --version` |
-| tshark | Cualquiera | `tshark --version` |
-| whois | Cualquiera | `whois --version` |
-
-### Privilegios
-El IDS **requiere privilegios root** para capturar paquetes de red:
-```bash
-#1. Clonar el repositorio (si aún no lo has hecho en la VM)
-git clone https://github.com/DamiannOrtega/IDS.git
-
-#2. Entrar al directorio del proyecto
-cd IDS/ids
-
-#3. Verificar que estás en el lugar correcto
-ls
-
-#4. Verificar si eres root
-whoami   # debe mostrar "root"
-
-# O ejecutar con sudo si no eres root
-sudo python3 src/main.py
-```
+2. **En Windows (Npcap):**
+   Si se instala en Windows, se debe descargar e instalar **Npcap** (disponible en [https://npcap.com/](https://npcap.com/)).
+   * Durante la instalación de Npcap, es obligatorio marcar la opción: **"Install Npcap with WinPcap API-compatible Mode"** para que Scapy y PyShark puedan enlazar las funciones del driver.
 
 ---
 
-## 3. Instalación Paso a Paso
+### B. Dependencias de Python
+NetSentinel IDS requiere **Python 3.10 o superior**. Para configurar el entorno virtual e instalar las librerías necesarias, siga los siguientes pasos:
 
-### Paso 1: Actualizar el sistema
-```bash
-sudo apt update && sudo apt upgrade -y
-```
+1. **Ubicarse en el directorio del proyecto:**
+   ```bash
+   cd ~/Desktop/IDS/ids
+   ```
+2. **Crear e instalar el entorno virtual (`venv`):**
+   Esto previene conflictos de librerías con el Python del sistema:
+   ```bash
+   python3 -m venv venv
+   source venv/bin/activate
+   ```
+3. **Instalar los paquetes requeridos:**
+   ```bash
+   pip3 install -r requirements.txt
+   ```
 
-### Paso 2: Instalar dependencias del sistema
-```bash
-sudo apt install -y \
-    python3 \
-    python3-pip \
-    tshark \
-    whois \
-    arp-scan \
-    net-tools
-```
-
-> **Nota sobre tshark:** Durante la instalación puede preguntar si usuarios no-root pueden capturar paquetes. Selecciona **No** (el IDS siempre usa sudo).
-
-### Paso 3: Ir al directorio del proyecto
-```bash
-# Si clonaste desde Git:
-cd ~/Desktop/IDS/ids
-
-# Verificar que estás en el directorio correcto:
-ls
-# Debe mostrar: src/  config/  reports/  logs/  requirements.txt  .env.example
-```
-
-### Paso 4: Instalar dependencias Python
-```bash
-pip3 install -r requirements.txt
-```
-
-Salida esperada:
-```
-Successfully installed scapy-2.5.0 pyshark-0.6 python-dotenv-1.0.0
-requests-2.31.0 rich-13.7.0 python-whois-0.9.4
-```
-
-### Paso 5: Verificar la instalación
-```bash
-python3 -c "
-import sys; sys.path.insert(0, 'src')
-from database import Database
-from whitelist import WhitelistChecker
-from alerts import AlertEngine
-print('✅ Todos los módulos importados correctamente')
-db = Database('test_verify.db')
-print('✅ Base de datos:', db.get_summary_stats())
-import os; os.remove('test_verify.db')
-"
-```
-
-Si ves `✅ Todos los módulos importados correctamente`, la instalación fue exitosa.
-
-### Paso 6: Configurar credenciales (ver Sección 4)
+El archivo `requirements.txt` incluye las siguientes dependencias clave:
+* `scapy` (>= 2.5.0): Motor principal para snifear paquetes ARP y analizar tramas Ethernet.
+* `pyshark` (>= 0.6): Analizador secundario para tramas DNS e HTTP de nivel superior.
+* `python-dotenv` (>= 1.0.0): Carga de variables de entorno y credenciales de forma segura.
+* `requests` (>= 2.31.0): Para realizar peticiones HTTP REST a la API de Threat Intelligence.
+* `rich` (>= 13.0.0): Interfaz gráfica y formateo estético por consola.
+* `python-whois` (>= 0.9.4): Módulo para realizar consultas Whois forenses automatizadas.
 
 ---
 
-## 4. Configuración
+### C. Configuración del Servidor SMTP para Envío de Alertas por Correo
+El sistema requiere una cuenta de correo emisor para notificar alertas críticas y reportes forenses. El proveedor recomendado es **Gmail**. Debido a las políticas de seguridad modernas de Google, no es posible usar la contraseña convencional del correo. Es obligatorio configurar una **Contraseña de Aplicación**.
 
-### 4.1 Archivo .env — Variables de Entorno
+#### Paso a Paso para configurar una Contraseña de Aplicación en Gmail:
+1. Inicie sesión en su cuenta de Gmail y acceda a [Mi Cuenta Google](https://myaccount.google.com/).
+2. En el menú izquierdo, seleccione **Seguridad**.
+3. Asegúrese de que la **Verificación en 2 pasos** esté activada en la sección "Iniciar sesión en Google". Si no lo está, actívela.
+4. En la barra de búsqueda superior de la cuenta de Google, busque: `"Contraseñas de aplicación"` (App passwords) y acceda.
+5. Ingrese el nombre para identificar la aplicación (ejemplo: `NetSentinel IDS`) y haga clic en **Crear**.
+6. Google generará un código único de **16 caracteres** (ej. `abcd efgh ijkl mnop`). Cópielo. Este código reemplazará su contraseña normal en el archivo de configuración.
 
+#### Creación y Edición del Archivo `.env`:
+Copie la plantilla de variables de entorno e inicialícela con sus datos:
 ```bash
-# Copiar la plantilla
 cp .env.example .env
-
-# Editar con tu editor preferido
 nano .env
 ```
 
-#### Configuración SMTP (Gmail)
-
-Para usar Gmail como servidor de alertas:
-
-1. Ve a tu cuenta Google → **Seguridad**
-2. Activa la **Verificación en 2 pasos** (requerida para contraseñas de app)
-3. Ve a **Contraseñas de aplicación**
-4. Crea una contraseña para "Correo" en "Otro dispositivo"
-5. Copia los 16 caracteres generados
-
-```bash
-# En tu .env:
-SMTP_SENDER=tu_correo@gmail.com
-SMTP_PASSWORD=abcd efgh ijkl mnop    # Los 16 caracteres (sin espacios: abcdefghijklmnop)
+Edite las siguientes variables con sus configuraciones de correo:
+```env
+# Configuración del servidor de correo SMTP (Gmail)
+SMTP_SENDER=tu_correo_emisor@gmail.com
+SMTP_PASSWORD=abcdefghijklmnop         # Código de 16 caracteres sin espacios
 SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-ALERT_RECIPIENT=admin@ejemplo.com
-```
+SMTP_PORT=587                         # Puerto seguro TLS para correo saliente
+ALERT_RECIPIENT=correo_administrador@ejemplo.com
 
-> **⚠ IMPORTANTE:** Usa una **contraseña de aplicación**, NO tu contraseña principal de Gmail. Tu contraseña principal NO funcionará con SMTP.
+# Token de AbuseIPDB para Threat Intelligence
+ABUSEIPDB_API_KEY=tu_token_de_abuseipdb_aqui
 
-#### Configuración de AbuseIPDB
-
-1. Regístrate gratis en: https://www.abuseipdb.com/register
-2. Ve a **Account → API Key**
-3. Copia tu API key
-
-```bash
-# En tu .env:
-ABUSEIPDB_API_KEY=tu_api_key_de_32_caracteres_aqui
-```
-
-El plan gratuito incluye **1,000 consultas por día**. El caché del IDS minimiza el uso.
-
-#### Configuración de Red
-
-```bash
-# Ver interfaces disponibles:
-ip link show
-
-# Resultado típico:
-# 1: lo: <LOOPBACK,...>
-# 2: eth0: <BROADCAST,...>     ← Red cableada
-# 3: wlan0: <BROADCAST,...>    ← WiFi
-
-# En tu .env:
-NETWORK_INTERFACE=eth0    # o wlan0 para WiFi
-```
-
-#### .env Completo de Ejemplo
-
-```bash
-# SMTP
-SMTP_SENDER=netsentinel@gmail.com
-SMTP_PASSWORD=abcdefghijklmnop
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-ALERT_RECIPIENT=admin@tuempresa.com
-
-# AbuseIPDB
-ABUSEIPDB_API_KEY=tu_api_key_aqui
-
-# Red
+# Interfaz de red de captura (ej. eth0 para Kali Linux VM, wlan0 para WiFi)
 NETWORK_INTERFACE=eth0
-ABUSE_SCORE_THRESHOLD=50
-ALERT_COOLDOWN_SECONDS=300
-THREAT_CACHE_TTL=300
-LOG_LEVEL=INFO
-
-# Rutas
-DB_PATH=ids.db
-LOG_DIR=logs
-REPORTS_DIR=reports
 ```
 
-### 4.2 Whitelist — Dispositivos Autorizados
+---
 
+## ⚙️ 3. Instrucciones de Operación
+
+Esta sección describe de forma gráfica y paso a paso cómo operar el sistema IDS, administrar la lista blanca, visualizar los reportes históricos y la base de datos, así como la interpretación correcta de las alertas de seguridad enviadas por correo.
+
+### A. Gestión de la Lista Blanca (IP/MAC)
+La lista blanca determina cuáles dispositivos están autorizados para comunicarse en la subred. Cualquier dispositivo cuya IP o dirección MAC física no esté explícitamente listada aquí será catalogado como un intruso potencial, lo que disparará alertas inmediatas de nivel `WARNING`.
+
+#### Paso 1: Identificar las IP y MAC autorizadas en la red
+Antes de arrancar el sistema, identifique las direcciones reales de los dispositivos válidos (por ejemplo, el Gateway, la máquina atacante legítima, la VM propia, etc.):
+```bash
+# Ver la configuración de la tarjeta de red propia
+ip addr show eth0
+```
+`[📷 CAPTURA DE PANTALLA: Consola ejecutando "ip addr show eth0" mostrando la IP y MAC de la máquina local]`
+
+```bash
+# Escanear la red local para ver otros dispositivos legítimos
+sudo arp-scan --localnet
+```
+`[📷 CAPTURA DE PANTALLA: Salida del comando "arp-scan --localnet" listando las IPs y direcciones MAC activas en la red virtual]`
+
+#### Paso 2: Configurar la lista blanca en formato JSON
+Abra y edite el archivo `config/whitelist.json`:
 ```bash
 nano config/whitelist.json
 ```
-
-#### Cómo obtener las IPs y MACs de tu red
-
-```bash
-# Ver dispositivos conectados a tu red:
-sudo arp-scan --localnet
-
-# Resultado ejemplo:
-# 192.168.1.1     aa:bb:cc:dd:ee:ff    Router TP-Link
-# 192.168.1.10    11:22:33:44:55:66    PC Administrador
-# 192.168.1.20    de:ad:be:ef:ca:fe    Laptop Gerencia
-
-# Ver tu propia IP y MAC:
-ip addr show eth0
-```
-
-#### Formato de whitelist.json
-
+Estructura del archivo:
 ```json
 {
   "authorized_ips": [
-    "192.168.1.1",
-    "192.168.1.10",
-    "192.168.1.20"
+    "10.0.2.15",
+    "10.0.2.2",
+    "10.0.2.3"
   ],
   "authorized_macs": [
-    "aa:bb:cc:dd:ee:ff",
-    "11:22:33:44:55:66",
-    "de:ad:be:ef:ca:fe"
+    "08:00:27:85:c2:d9",
+    "52:54:00:12:35:00",
+    "52:54:00:12:35:02"
   ],
   "authorized_networks": [
-    "192.168.1.0/24"
+    "10.0.2.0/24"
   ]
 }
 ```
+`[📷 CAPTURA DE PANTALLA: Editor de texto nano con el archivo "whitelist.json" configurado con direcciones IP y MAC autorizadas]`
 
-> **Consejo:** Si agregas toda la subred en `authorized_networks`, las IPs individuales son redundantes. Usa `authorized_networks` para redes donde confías en todos los dispositivos, e `authorized_ips` para control individual.
+*Nota:* Si desea autorizar un rango completo de red (por ejemplo, toda la subred local), agregue el bloque CIDR en la sección `"authorized_networks"`.
 
-### 4.3 Blacklist — Dominios Bloqueados
-
-```bash
-nano config/blacklist.json
-```
-
-Agrega dominios que deben generar alerta inmediata si algún dispositivo los visita:
-
-```json
-{
-  "blocked_domains": [
-    "malware-site.com",
-    "phishing-example.net"
-  ],
-  "blocked_ips": [
-    "1.2.3.4"
-  ],
-  "suspicious_keywords": [
-    "torrent",
-    "warez",
-    "crack"
-  ]
-}
-```
-
----
-
-## 5. Ejecución del IDS
-
-### Inicio Básico
-
-```bash
-# Desde el directorio ids/
-sudo python3 src/main.py
-```
-
-El IDS mostrará:
-1. **Banner ASCII** de NetSentinel IDS
-2. **Tabla de configuración** con el estado de todos los módulos
-3. **Panel verde** confirmando que está activo
-4. **Logs en tiempo real** del tráfico capturado
-
-### Inicio con Opciones
-
-```bash
-# Especificar interfaz WiFi:
-sudo python3 src/main.py --interface wlan0
-
-# Modo verbose (más logs):
-sudo python3 src/main.py --interface eth0 --verbose
-
-# Umbral más estricto (IPs con score > 25 son críticas):
-sudo python3 src/main.py --threshold 25
-
-# Sin alertas por correo (solo logs locales):
-sudo python3 src/main.py --no-email
-```
-
-### Detener el IDS
-
-Presiona **CTRL+C** en cualquier momento. El IDS:
-1. Detiene la captura de paquetes
-2. Muestra las **estadísticas finales** de la sesión
-3. Muestra el **Top 10 dominios** más visitados
-4. **Exporta automáticamente** los reportes CSV
-5. Cierra la base de datos limpiamente
-
----
-
-## 6. Gestión de la Lista Blanca
-
-### Ver dispositivos autorizados actuales
-
+#### Paso 3: Visualizar la Whitelist cargada en el sistema
+Para validar que el IDS cargue de forma correcta las reglas antes de iniciar la captura, ejecute:
 ```bash
 python3 src/main.py --show-whitelist
 ```
+`[📷 CAPTURA DE PANTALLA: Consola mostrando la tabla formateada en color verde con las IPs, MACs y Redes autorizadas importadas por el IDS]`
 
-### Agregar un dispositivo nuevo
+---
 
-1. Detén el IDS (CTRL+C)
-2. Edita el archivo:
-   ```bash
-   nano config/whitelist.json
-   ```
-3. Agrega la IP y/o MAC del dispositivo
-4. Reinicia el IDS
-
-> **Nota:** El IDS NO recarga la whitelist en caliente. Debe reiniciarse para aplicar cambios.
-
-### Identificar dispositivos desconocidos
-
-Cuando el IDS genera una alerta de `IP_NOT_AUTHORIZED`, para identificar el dispositivo:
-
+### B. Ejecución del IDS
+Para arrancar el motor de captura y análisis de red, ejecute el script principal con privilegios `sudo`:
 ```bash
-# Ver tabla ARP del sistema:
-arp -a
-
-# Escanear la red:
-sudo arp-scan --localnet
-
-# Ver si el fabricante de la MAC es conocido:
-# Los primeros 3 octetos identifican al fabricante
-# Ej: aa:bb:cc (buscar en https://macvendors.com)
+sudo ./venv/bin/python3 src/main.py
 ```
+`[📷 CAPTURA DE PANTALLA: Terminal con el banner ASCII de NetSentinel IDS, la tabla de diagnóstico de inicialización de módulos en verde, y el inicio de la captura en tiempo real]`
+
+El sistema imprimirá en consola en tiempo real los eventos detectados:
+* `INFO` (verde): Consultas DNS normales, peticiones HTTP, etc.
+* `WARNING` (amarillo/naranja): Dispositivos desconocidos (violación de whitelist), dominios bloqueados en blacklist.
+* `CRITICAL` (rojo): Conexión con IPs externas maliciosas catalogadas en AbuseIPDB con score elevado.
 
 ---
 
-## 7. Cómo Interpretar las Alertas
+### C. Visualización de Reportes y Base de Datos SQLite
+NetSentinel almacena toda la actividad de red en una base de datos SQLite persistente (`ids.db`) y, al detenerse, exporta de forma automática reportes estructurados en formato CSV en el directorio `reports/`.
 
-### Niveles de Alerta
-
-#### ⚠ WARNING — Dispositivo No Autorizado
-
-**Trigger:** Una IP o MAC no está en la whitelist
-
-**Correo recibido:**
-```
-Asunto: [NetSentinel IDS] ⚠ ALERTA: Dispositivo No Autorizado — 192.168.1.50
-
-Motivo:         IP no registrada en la lista blanca
-IP Origen:      192.168.1.50
-MAC Origen:     ff:ee:dd:cc:bb:aa
-IP Destino:     192.168.1.1
-Protocolo:      ARP
-Total Violaciones: 1
-```
-
-**Qué hacer:**
-1. Identificar el dispositivo con `arp-scan --localnet`
-2. Si es un dispositivo legítimo → agregarlo a `whitelist.json`
-3. Si es desconocido → investigar quién se conectó a tu red
-4. Si es sospechoso → revisar los logs completos en `logs/`
-
----
-
-#### 🔴 CRITICAL — IP Maliciosa Detectada
-
-**Trigger:** AbuseIPDB confirma que una IP tiene score ≥ 50
-
-**Correo recibido:**
-```
-Asunto: [NetSentinel IDS] 🔴 CRÍTICO: IP Maliciosa Detectada — 1.2.3.4
-
-IP Detectada:     1.2.3.4
-Score AbuseIPDB:  85/100 🔴 ALTO RIESGO
-País:             RU
-ISP:              Evil-ISP LLC
-Tipo de Uso:      Data Center/Web Hosting/Transit
-Categorías:       Hacking, SSH Attack, Brute-Force
-```
-
-**Qué hacer:**
-1. Esperar el segundo correo (🔬 FORENSE) que llegará en segundos
-2. Identificar qué dispositivo de tu red se comunicó con esa IP
-3. Revisar los logs: `cat logs/main.log | grep "1.2.3.4"`
-4. Considerar agregar la IP a `blacklist.json`
-
----
-
-#### 🔬 FORENSIC — Reporte Forense Completo
-
-**Trigger:** WHOIS + RDAP completados para una IP crítica
-
-**Correo recibido:**
-```
-Asunto: [NetSentinel IDS] 🔬 FORENSE: Análisis Completado — 1.2.3.4
-
-IP Investigada:   1.2.3.4
-Score AbuseIPDB:  85/100
-Organización:     Evil Corp Ltd
-ASN:              AS12345
-País:             RU
-Email de Abuso:   abuse@evil-isp.ru
-
-[Extracto WHOIS completo...]
-```
-
-**Qué hacer:**
-1. Reportar la IP al ISP usando el **Email de Abuso** indicado
-2. Guardar el reporte: también está en `reports/forensic_*.txt`
-3. Considerar contactar a tu proveedor de internet si los ataques persisten
-
----
-
-#### ⚠ DOMINIO BLOQUEADO — Blacklist Hit
-
-**Trigger:** Un dispositivo consultó un dominio en la blacklist
-
-**Correo recibido:**
-```
-Asunto: [NetSentinel IDS] ⚠ DOMINIO BLOQUEADO: malware.example.com — 192.168.1.15
-
-Dominio:          malware.example.com
-IP Origen:        192.168.1.15
-Tipo de Evento:   DNS
-Motivo:           Dominio en blacklist
-```
-
-**Qué hacer:**
-1. Identificar qué dispositivo es `192.168.1.15`
-2. Revisar si fue un acceso intencional o automatizado (malware)
-3. Escanear el dispositivo con antivirus si es sospechoso
-
----
-
-## 8. Reportes y Logs
-
-### Archivos de Log
-
-Los logs se guardan en `logs/` y rotan automáticamente (máximo 10 MB, 5 backups):
-
+#### Consultar la base de datos persistente mediante consola SQLite:
 ```bash
-# Ver el log principal en tiempo real:
-tail -f logs/main.log
-
-# Ver solo las alertas:
-grep "WARNING\|CRITICAL" logs/main.log
-
-# Ver violaciones de whitelist:
-grep "NO AUTORIZADO" logs/main.log
-
-# Ver IPs maliciosas:
-grep "AMENAZA\|CRÍTICA" logs/threat_intel.log
-```
-
-### Reportes CSV
-
-Se generan automáticamente al salir del IDS (CTRL+C) en `reports/`:
-
-| Archivo | Contenido |
-|---|---|
-| `violations_*.csv` | IP/MAC no autorizadas detectadas |
-| `dns_queries_*.csv` | Todos los dominios DNS consultados |
-| `top_domains_*.csv` | Ranking de dominios más visitados |
-| `http_requests_*.csv` | Peticiones HTTP capturadas |
-| `ip_activity_*.csv` | Resumen de actividad por IP |
-| `threat_events_*.csv` | IPs maliciosas detectadas |
-| `forensic_*.txt` | Reportes WHOIS+RDAP completos |
-
-### Exportar manualmente
-
-```bash
-# Sin necesidad de detener el IDS:
-python3 src/main.py --export-csv
-```
-
-### Consultar la base de datos SQLite
-
-```bash
-# Abrir la DB directamente:
+# Abrir la base de datos
 sqlite3 ids.db
+```
+Comandos útiles para verificar que el sistema guarda la información sin intervención externa:
+```sql
+-- Cambiar a formato de columnas legibles
+.headers on
+.mode column
 
-# Comandos útiles dentro de sqlite3:
-.tables                          -- ver todas las tablas
-SELECT * FROM violations;        -- ver todas las violaciones
-SELECT * FROM dns_queries LIMIT 20;  -- últimas consultas DNS
-SELECT domain, COUNT(*) as c FROM dns_queries GROUP BY domain ORDER BY c DESC LIMIT 10;
+-- Ver las violaciones de la lista blanca registradas
+SELECT timestamp, src_ip, src_mac, protocol FROM violations LIMIT 5;
+
+-- Consultar el top de dominios visitados
+SELECT domain, COUNT(*) as visitas FROM dns_queries GROUP BY domain ORDER BY visitas DESC LIMIT 5;
+
+-- Salir de la base de datos
 .exit
 ```
+`[📷 CAPTURA DE PANTALLA: Consola interactiva de sqlite3 mostrando consultas de base de datos con registros reales en la tabla "violations" y "dns_queries"]`
 
----
-
-## 9. Comandos Disponibles
-
-```
-Uso: sudo python3 src/main.py [opciones]
-
-Opciones:
-  -h, --help              Mostrar esta ayuda
-  -i, --interface IFACE   Interfaz de red (default: valor en .env)
-  --test-email            Enviar correo de prueba y salir
-  --show-whitelist        Mostrar dispositivos autorizados y salir
-  --export-csv            Exportar datos a CSV y salir
-  -v, --verbose           Mostrar logs DEBUG detallados
-  --no-email              Desactivar alertas por correo en esta sesión
-  --threshold SCORE       Umbral AbuseIPDB 0-100 (default: 50)
-
-Ejemplos:
-  sudo python3 src/main.py
-  sudo python3 src/main.py --interface wlan0
-  sudo python3 src/main.py --test-email
-  sudo python3 src/main.py --show-whitelist
-  sudo python3 src/main.py --threshold 25 --verbose
-  sudo python3 src/main.py --no-email --interface eth0
-```
-
----
-
-## 10. Troubleshooting
-
-### ERROR: Permission denied / Operation not permitted
-
-```
-PermissionError: [Errno 1] Operation not permitted
-```
-
-**Causa:** El IDS no tiene privilegios root para capturar paquetes.
-
-**Solución:**
+#### Visualización de Reportes CSV:
+Al finalizar la ejecución del IDS (presionando `Ctrl + C` en la terminal), el sistema detiene los hilos de manera segura y guarda los reportes en el directorio `reports/`.
 ```bash
-# Siempre ejecutar con sudo:
-sudo python3 src/main.py
-
-# Verificar que eres root:
-whoami   # debe mostrar "root"
+ls -l reports/
 ```
+`[📷 CAPTURA DE PANTALLA: Listado de archivos en la carpeta reports/ mostrando los archivos CSV generados (violations, dns_queries, http_requests, etc.)]`
 
----
-
-### ERROR: Interface not found / No such device
-
-```
-OSError: [Errno 19] No such device: 'eth0'
-```
-
-**Causa:** La interfaz de red especificada no existe.
-
-**Solución:**
+Para inspeccionar un reporte desde la consola:
 ```bash
-# Ver interfaces disponibles:
-ip link show
-# o
-ifconfig -a
-
-# Usar el nombre correcto en .env o --interface:
-# Ejemplos comunes: eth0, enp3s0, wlan0, wlp2s0, ens33
-
-# Actualizar .env:
-nano .env
-NETWORK_INTERFACE=enp3s0   # reemplazar con el nombre correcto
+cat reports/violations_*.csv
 ```
+`[📷 CAPTURA DE PANTALLA: Contenido de un reporte CSV de violaciones a la lista blanca visualizado con el comando cat en terminal]`
 
 ---
 
-### ERROR: ModuleNotFoundError
+### D. Interpretación de las Alertas por Correo
+El motor de alertas envía correos electrónicos en tiempo real según el nivel de gravedad de los incidentes. El administrador debe saber interpretar cada correo para actuar rápidamente.
 
-```
-ModuleNotFoundError: No module named 'scapy'
-```
+#### 1. Nivel WARNING: Dispositivo No Autorizado
+* **Cuándo se genera:** Una IP o dirección MAC desconocida (no presente en `whitelist.json`) realiza una transmisión de red capturada por el sensor.
+* **Información que contiene:** IP de origen, MAC del dispositivo infractor, protocolo utilizado y total de alertas acumuladas de esta misma IP.
+* **Qué hacer:** Identificar si es un equipo nuevo en la oficina/red (y agregarlo a la lista blanca) o si se trata de un intruso que ha clonado la IP o accedido a la red cableada/inalámbrica sin permiso.
+`[📷 CAPTURA DE PANTALLA: Correo electrónico recibido en Gmail con asunto "[NetSentinel IDS] ⚠ ALERTA: Dispositivo No Autorizado", mostrando los detalles de la IP/MAC no autorizada]`
 
-**Causa:** Las dependencias no están instaladas.
+#### 2. Nivel CRITICAL: IP Maliciosa Detectada
+* **Cuándo se genera:** Un dispositivo interno de la red establece conexión con una dirección IP pública externa que tiene un score de abuso en AbuseIPDB de 50/100 o superior.
+* **Información que contiene:** IP pública externa, ISP (Internet Service Provider) de esa IP, país de origen, puntuación de abuso (ej. 100/100), tipo de host (ej. Tor Exit Node, Malware Server) y categorías de ataques reportados (ej. SSH brute force, Port Scanning).
+* **Qué hacer:** Identificar inmediatamente qué dispositivo local (IP de origen) se comunicó con esa IP externa. Aislar dicho dispositivo ya que podría estar infectado con malware, troyanos o estar siendo controlado de forma remota (C&C).
+`[📷 CAPTURA DE PANTALLA: Correo de alerta crítica con asunto "[NetSentinel IDS] 🔴 CRÍTICO: IP Maliciosa Detectada", resaltando un score de abuso de 100% y categorías de ataque]`
 
-**Solución:**
-```bash
-pip3 install -r requirements.txt
-
-# Si hay problemas de permisos:
-sudo pip3 install -r requirements.txt
-
-# O instalar solo el módulo faltante:
-pip3 install scapy
-```
-
----
-
-### ERROR: Correo no se envía / Error de autenticación SMTP
-
-```
-SMTPAuthenticationError: (535, b'5.7.8 Username and Password not accepted')
-```
-
-**Causa:** Contraseña incorrecta o no se usa contraseña de aplicación.
-
-**Solución paso a paso:**
-
-1. **NO uses tu contraseña normal de Gmail**
-2. Ve a: https://myaccount.google.com/security
-3. Activa **Verificación en dos pasos** (si no está activa)
-4. Ve a: https://myaccount.google.com/apppasswords
-5. Crea una contraseña de aplicación → "Correo" → "Otro"
-6. Copia los 16 caracteres **sin espacios**
-7. Actualiza `.env`:
-   ```bash
-   SMTP_PASSWORD=abcdefghijklmnop   # sin espacios
-   ```
-8. Prueba:
-   ```bash
-   python3 src/main.py --test-email
-   ```
+#### 3. Nivel FORENSIC: Reporte Forense Completado
+* **Cuándo se genera:** Inmediatamente después de una alerta `CRITICAL`. El IDS inicia automáticamente una consulta Whois y RDAP en segundo plano sin intervención humana.
+* **Información que contiene:** Resumen del análisis de reputación, rango de red asignado a la IP maliciosa, organización dueña (ej. DigitalOcean, OVH), país de jurisdicción, y el **correo electrónico oficial para reportes de abuso** del proveedor de internet (abuse email).
+* **Qué hacer:** Utilizar el correo de abuso proporcionado para enviar una denuncia técnica formal (Abuse Report) al hosting/proveedor que aloja la IP atacante, adjuntando la hora y tipo de conexión. El reporte forense guardado en `reports/forensic_*.txt` sirve como evidencia digital.
+`[📷 CAPTURA DE PANTALLA: Correo de nivel FORENSIC con asunto "[NetSentinel IDS] 🔬 FORENSE: Análisis Completado", mostrando los datos de la red de origen y el correo de abuso para denuncias]`
 
 ---
 
-### PROBLEMA: Las alertas llegan a Spam
+## 🔍 4. Troubleshooting Básico (Resolución de Problemas)
 
-**Causa:** Gmail marca como spam correos de servidores no configurados.
+Esta sección describe los errores más comunes al intentar desplegar y operar NetSentinel IDS y cómo solucionarlos rápidamente.
 
-**Solución:**
-1. Abre el correo de alerta en tu bandeja de spam
-2. Haz clic en **"No es spam"** o **"Mover a bandeja de entrada"**
-3. Para Gmail: ve a Configuración → Filtros → Crear filtro:
-   - De: `tu_correo@gmail.com`
-   - Asunto contiene: `[NetSentinel IDS]`
-   - Acción: **Nunca enviar a spam**
-
----
-
-### PROBLEMA: Muchas alertas / Demasiados correos
-
-**Causa:** El cooldown de alertas puede ser muy corto.
-
-**Solución:**
-```bash
-# En .env, aumentar el tiempo entre alertas de la misma IP:
-ALERT_COOLDOWN_SECONDS=600   # 10 minutos (default: 300 = 5 min)
-
-# O desactivar email temporalmente:
-sudo python3 src/main.py --no-email
-```
+### ❌ Error 1: Permisos de Socket Denegados
+* **Mensaje en terminal:** `PermissionError: [Errno 1] Operation not permitted` o `socket.error: [Errno 1] Operation not permitted`.
+* **Causa:** Capturar tráfico de red requiere acceso directo a la tarjeta de red (modo promiscuo y raw sockets). Por seguridad, los sistemas operativos Unix/Linux no permiten a usuarios comunes realizar esta acción.
+* **Solución:** Ejecute el IDS anteponiendo la palabra `sudo` para correrlo con privilegios de root:
+  ```bash
+  sudo ./venv/bin/python3 src/main.py
+  ```
 
 ---
 
-### PROBLEMA: AbuseIPDB error 429 (límite de consultas)
-
-```
-Error 429 AbuseIPDB: Límite de consultas alcanzado.
-```
-
-**Causa:** El plan gratuito tiene 1,000 consultas/día.
-
-**Solución:**
-```bash
-# En .env, aumentar el TTL del caché (menos consultas repetidas):
-THREAT_CACHE_TTL=600    # 10 minutos (default: 300)
-
-# Reducir el rate limit de requests por minuto:
-THREAT_MAX_RPM=5        # 5 req/min (default: 10)
-
-# El IDS se reactiva automáticamente después de 5 minutos
-# Si persiste, el caché de mañana reanuda las consultas
-```
+### ❌ Error 2: Nombre de Interfaz de Red Inválido
+* **Mensaje en terminal:** `OSError: [Errno 19] No such device: 'eth0'` o similar.
+* **Causa:** El archivo `.env` o el comando inicial especifica una interfaz de red (ej. `eth0`) que no existe en la máquina virtual o física actual.
+* **Solución:**
+  1. Ejecute `ip link show` o `ifconfig -a` para listar los nombres de sus tarjetas de red.
+  2. Identifique el nombre de la tarjeta de red conectada a la red de pruebas (ejemplos comunes: `eth0`, `enp3s0`, `wlan0`, `ens33`).
+  3. Edite su archivo `.env` y reemplace el valor:
+     ```env
+     NETWORK_INTERFACE=nombre_correcto_aqui
+     ```
+  4. Alternativamente, ejecute pasando la interfaz por parámetro:
+     ```bash
+     sudo ./venv/bin/python3 src/main.py --interface nombre_correcto_aqui
+     ```
 
 ---
 
-### PROBLEMA: python-whois no funciona / Sin datos WHOIS
-
-```
-WARNING: python-whois no disponible.
-```
-
-**Causa:** python-whois no instalado o la IP no tiene datos WHOIS públicos.
-
-**Solución:**
-```bash
-# Reinstalar:
-pip3 install python-whois
-
-# Verificar manualmente:
-python3 -c "import whois; print(whois.whois('8.8.8.8'))"
-
-# Si RDAP funciona, WHOIS es opcional (el reporte forense
-# se completará solo con los datos RDAP)
-```
+### ❌ Error 3: Módulos o Librerías No Encontradas
+* **Mensaje en terminal:** `ModuleNotFoundError: No module named 'scapy'` o similar.
+* **Causa:** No se han instalado las dependencias de Python o no se ha activado el entorno virtual (`venv`) antes de ejecutar el script.
+* **Solución:**
+  1. Asegúrese de activar el entorno virtual donde instaló los paquetes:
+     ```bash
+     source venv/bin/activate
+     ```
+  2. Si el error persiste, fuerce la reinstalación de requisitos:
+     ```bash
+     pip3 install -r requirements.txt
+     ```
+  3. Si está corriendo el IDS con `sudo`, a veces la configuración del sistema sudo borra las variables de entorno de Python. Ejecute indicando la ruta directa del ejecutable Python dentro de su entorno virtual:
+     ```bash
+     sudo ./venv/bin/python3 src/main.py
+     ```
 
 ---
 
-### PROBLEMA: No se captura tráfico DNS / HTTP
-
-**Causa posible 1:** El tráfico DNS va por otra interfaz.
-
-**Solución:**
-```bash
-# Verificar en qué interfaz hay tráfico:
-sudo tcpdump -i any port 53 -c 5
-
-# Usar la interfaz correcta:
-sudo python3 src/main.py --interface wlan0
-```
-
-**Causa posible 2:** DNS sobre HTTPS (DoH) — el tráfico DNS va cifrado por HTTPS.
-
-**Nota:** Los navegadores modernos (Firefox, Chrome) pueden usar DoH (DNS over HTTPS), lo que hace que las consultas DNS vayan cifradas por el puerto 443 en lugar del puerto 53. En ese caso, el IDS solo capturará el SNI del TLS (no el dominio completo).
+### ❌ Error 4: Error de Autenticación SMTP (Fallo al Enviar Alertas)
+* **Mensaje en terminal:** `SMTPAuthenticationError: (535, b'5.7.8 Username and Password not accepted')`.
+* **Causa:** La contraseña de Gmail en el archivo `.env` es incorrecta o se utilizó la contraseña principal de la cuenta de Google en lugar de una contraseña de aplicación de 16 caracteres.
+* **Solución:**
+  1. Revise los pasos descritos en la **Sección 2, Apartado C** de este manual.
+  2. Cree una nueva contraseña de aplicación en su cuenta de Google.
+  3. Edite el archivo `.env` con `nano .env` y pegue la clave de 16 caracteres **sin espacios intermedios** (ejemplo: `SMTP_PASSWORD=abcdefghijklmnop`).
+  4. Pruebe la configuración del correo ejecutando la prueba de diagnóstico integrada:
+     ```bash
+     python3 src/main.py --test-email
+     ```
+     *(Verifique que reciba el correo de prueba en la bandeja del destinatario).*
 
 ---
 
-### PROBLEMA: La base de datos crece demasiado
+### 📥 5. ¿Qué hacer si el correo de alerta llega a la carpeta de Spam?
+Es un comportamiento común que servidores de correo electrónico estrictos (como Gmail, Outlook o Yahoo) clasifiquen los correos automáticos de alerta generados por scripts como spam o correo no deseado. Esto ocurre debido a la falta de firmas SPF/DKIM en correos de remitentes dinámicos o locales.
 
-**Solución:**
-```bash
-# Ver tamaño actual:
-ls -lh ids.db
+Para solucionar este problema de raíz y garantizar que las alertas críticas siempre aparezcan en la Bandeja de Entrada con notificaciones instantáneas, siga estos pasos:
 
-# Compactar la DB (VACUUM):
-sqlite3 ids.db "VACUUM;"
+#### Paso 1: Marcar como "No es Spam"
+1. Inicie sesión en la cuenta del destinatario del correo (`ALERT_RECIPIENT`).
+2. Diríjase a la carpeta de **Spam** o **Correo no deseado**.
+3. Busque el correo con el asunto que comience con `[NetSentinel IDS]`.
+4. Abra el correo electrónico.
+5. En la parte superior, aparecerá un banner de advertencia gris o amarillo. Haga clic en el botón **"No es spam"** o **"Reportar como seguro"**.
+   * Esto moverá el correo a la bandeja de entrada, pero correos futuros podrían seguir cayendo en spam. Por ello, realice el Paso 2.
 
-# Eliminar registros antiguos (más de 30 días):
-sqlite3 ids.db "DELETE FROM dns_queries WHERE datetime(timestamp) < datetime('now', '-30 days');"
-sqlite3 ids.db "DELETE FROM http_requests WHERE datetime(timestamp) < datetime('now', '-30 days');"
+#### Paso 2: Crear un Filtro Permanente de Exclusión (Ejemplo para Gmail)
+Para asegurar que ningún correo del IDS sea interceptado por el filtro de spam, configure una regla permanente:
+1. En Gmail, haga clic en el icono de **Engranaje** (Configuración) en la esquina superior derecha y seleccione **"Ver toda la configuración"**.
+2. Vaya a la pestaña **"Filtros y direcciones bloqueadas"**.
+3. Haga clic en el enlace **"Crear un nuevo filtro"** (en la parte inferior).
+4. Configure los parámetros de búsqueda del filtro:
+   * **De:** `tu_correo_emisor@gmail.com` (la dirección del `SMTP_SENDER`).
+   * **Asunto:** `[NetSentinel IDS]` (el prefijo común a todas las alertas).
+5. Haga clic en **"Crear filtro"**.
+6. En la ventana de opciones de acción, marque las siguientes casillas:
+   * ☑ **"No enviar nunca a spam"** *(Esta es la opción crítica).*
+   * ☑ **"Marcar siempre como importante"** *(Opcional, para destacar las alertas).*
+   * ☑ **"Aplicar la etiqueta..."** *(Opcional, para organizar alertas en una carpeta específica).*
+7. Haga clic en el botón azul **"Crear filtro"**.
+`[📷 CAPTURA DE PANTALLA: Ventana de creación de filtro en Gmail mostrando la configuración de asunto "[NetSentinel IDS]" y la opción activada de "No enviar nunca a spam"]`
 
-# Reiniciar la DB completamente (borra todo):
-rm ids.db
-# El IDS creará una nueva DB vacía al iniciar
-```
-
----
-
-### PROBLEMA: Error al importar Scapy con sudo
-
-```
-ImportError: cannot import name 'sniff' from 'scapy.all'
-```
-
-**Causa:** Scapy no está instalado para el usuario root.
-
-**Solución:**
-```bash
-# Instalar para root explícitamente:
-sudo pip3 install scapy
-
-# O usar sudo -E para preservar el entorno Python del usuario:
-sudo -E python3 src/main.py
-
-# O instalar en el entorno del sistema:
-sudo pip3 install -r requirements.txt --break-system-packages
-```
-
----
-
-## Referencia Rápida
-
-```bash
-# Instalar todo:
-sudo apt install -y python3 python3-pip tshark whois arp-scan
-pip3 install -r requirements.txt
-cp .env.example .env && nano .env
-nano config/whitelist.json
-
-# Verificar instalación:
-python3 -c "import sys; sys.path.insert(0,'src'); from database import Database; print('OK')"
-
-# Probar correo:
-python3 src/main.py --test-email
-
-# Ver whitelist:
-python3 src/main.py --show-whitelist
-
-# Iniciar el IDS:
-sudo python3 src/main.py
-
-# Ver logs en tiempo real (otra terminal):
-tail -f logs/main.log
-
-# Exportar reportes manualmente:
-python3 src/main.py --export-csv
-
-# Consultar la DB:
-sqlite3 ids.db "SELECT * FROM violations ORDER BY timestamp DESC LIMIT 10;"
-```
+Al completar esta configuración, cada vez que ocurra un evento crítico en la red analizada, la notificación de alerta se entregará directamente en la bandeja de entrada principal con su alerta de sonido correspondiente.
